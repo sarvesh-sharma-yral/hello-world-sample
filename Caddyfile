@@ -1,0 +1,19 @@
+{
+	auto_https off
+}
+
+:80 {
+	handle /.well-known/acme-challenge/* {
+		root * /srv/acme
+		file_server
+	}
+
+	handle {
+		reverse_proxy app:8080
+	}
+}
+
+hello-world.sarvesh.yral.com:443 {
+	tls /etc/caddy/certs/fullchain.pem /etc/caddy/certs/privkey.pem
+	reverse_proxy app:8080
+}
