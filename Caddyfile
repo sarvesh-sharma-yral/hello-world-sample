@@ -12,8 +12,3 @@
 		reverse_proxy app:8080
 	}
 }
-
-hello-world.sarvesh.yral.com:443 {
-	tls /etc/caddy/certs/fullchain.pem /etc/caddy/certs/privkey.pem
-	reverse_proxy app:8080
-}
