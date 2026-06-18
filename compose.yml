@@ -68,25 +68,30 @@ services:
       - .env
     depends_on:
       - redis
+    volumes:
+      - sentinel-data:/data
     command:
       - sh
       - -c
       - |
         set -eu
-        {
-          echo "port 26379"
-          echo "bind 0.0.0.0"
-          echo "protected-mode yes"
-          echo "requirepass $$REDIS_PASSWORD"
-          echo "sentinel monitor $$REDIS_MASTER_NAME $$REDIS_INITIAL_MASTER_HOST 6379 2"
-          echo "sentinel auth-pass $$REDIS_MASTER_NAME $$REDIS_PASSWORD"
-          echo "sentinel down-after-milliseconds $$REDIS_MASTER_NAME 5000"
-          echo "sentinel failover-timeout $$REDIS_MASTER_NAME 30000"
-          echo "sentinel parallel-syncs $$REDIS_MASTER_NAME 1"
-          echo "sentinel announce-ip $$SERVER_IP"
-          echo "sentinel announce-port 26379"
-        } > /tmp/sentinel.conf
-        exec redis-server /tmp/sentinel.conf --sentinel
+        if [ ! -f /data/sentinel.conf ]; then
+          {
+            echo "port 26379"
+            echo "bind 0.0.0.0"
+            echo "protected-mode yes"
+            echo "requirepass $$REDIS_PASSWORD"
+            echo "sentinel monitor $$REDIS_MASTER_NAME $$REDIS_INITIAL_MASTER_HOST 6379 2"
+            echo "sentinel auth-pass $$REDIS_MASTER_NAME $$REDIS_PASSWORD"
+            echo "sentinel down-after-milliseconds $$REDIS_MASTER_NAME 5000"
+            echo "sentinel failover-timeout $$REDIS_MASTER_NAME 30000"
+            echo "sentinel parallel-syncs $$REDIS_MASTER_NAME 1"
+            echo "sentinel announce-ip $$SERVER_IP"
+            echo "sentinel announce-port 26379"
+          } > /data/sentinel.conf
+        fi
+        exec redis-server /data/sentinel.conf --sentinel
 
 volumes:
   redis-data:
+  sentinel-data:
