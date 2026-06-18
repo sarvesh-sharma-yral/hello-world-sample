@@ -1,13 +1,19 @@
 services:
   app:
+    profiles:
+      - web
     build: .
     restart: unless-stopped
+    env_file:
+      - .env
     environment:
       PORT: "8080"
     expose:
       - "8080"
 
   proxy:
+    profiles:
+      - web
     image: caddy:2.8-alpine
     restart: unless-stopped
     depends_on:
@@ -19,3 +25,68 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./acme:/srv/acme:ro
       - ./certs:/etc/caddy/certs:ro
+
+  redis:
+    profiles:
+      - db
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - .env
+    volumes:
+      - redis-data:/data
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        {
+          echo "bind 0.0.0.0"
+          echo "port 6379"
+          echo "protected-mode yes"
+          echo "requirepass $$REDIS_PASSWORD"
+          echo "masterauth $$REDIS_PASSWORD"
+          echo "appendonly yes"
+          echo "appendfsync everysec"
+          echo "dir /data"
+          echo "replica-announce-ip $$SERVER_IP"
+          echo "replica-announce-port 6379"
+          if [ "$$REDIS_NODE_ROLE" = "replica" ]; then
+            echo "replicaof $$REDIS_INITIAL_MASTER_HOST 6379"
+          fi
+        } > /tmp/redis.conf
+        exec redis-server /tmp/redis.conf
+
+  sentinel:
+    profiles:
+      - db
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - .env
+    depends_on:
+      - redis
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        {
+          echo "port 26379"
+          echo "bind 0.0.0.0"
+          echo "protected-mode yes"
+          echo "requirepass $$REDIS_PASSWORD"
+          echo "sentinel monitor $$REDIS_MASTER_NAME $$REDIS_INITIAL_MASTER_HOST 6379 2"
+          echo "sentinel auth-pass $$REDIS_MASTER_NAME $$REDIS_PASSWORD"
+          echo "sentinel down-after-milliseconds $$REDIS_MASTER_NAME 5000"
+          echo "sentinel failover-timeout $$REDIS_MASTER_NAME 30000"
+          echo "sentinel parallel-syncs $$REDIS_MASTER_NAME 1"
+          echo "sentinel announce-ip $$SERVER_IP"
+          echo "sentinel announce-port 26379"
+        } > /tmp/sentinel.conf
+        exec redis-server /tmp/sentinel.conf --sentinel
+
+volumes:
+  redis-data:
